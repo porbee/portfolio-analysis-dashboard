@@ -1,17 +1,98 @@
-# Portfolio-Performance-Factor-Analysis-Dashboard
+# Portfolio Performance Analysis Dashboard
 
 Upload a CSV of daily portfolio returns and instantly get a full quant tearsheet: CAPM alpha & beta, Fama-French 3- and 5-factor regressions, rolling factor attribution, and a complete performance / risk breakdown against SPY.
 
+---
 
+## Alpha and Beta
 
-For the alpha calculation, I am using the CAPM / Jensen's Alpha formula, in this case using the single-index model that is derived from the original CAPM formula. Jensen's Alpha formula is expressed in the following way:
+### Alpha
 
-$$ α = R_p ​− [R_f ​+ β_p​(R_m​ − R_f​)] ± ϵ $$
+For the portfolio's alpha and beta calculation, I am using the CAPM / Jensen's Alpha formula, in this case using the single-index model that is derived from the original CAPM formula. Jensen's Alpha formula is expressed in the following way:
 
-Where $R_p$ is the portfolios return, $R_f$ is the risk-free rate, $R_m$ is the benchmark return, ϵ is the idiosyncratic error and $β_p$ is the portfolio's sensitivity to the benchmark. The single-index model offers a structure for understanding the relationship between individual securities and the market. The model assumes linear relationship, systematic and unsystematic risk, homogeneous expectations, and a constant beta. So this can be expressed as:
+$$ α = R_p ​− [R_f ​+ β_p​(R_b​ − R_f​)] ± ϵ $$
 
-$$ α = R_p ​− β_p​ * R_m​ ± ϵ $$
+Where $R_p$ is the portfolios return, $R_f$ is the risk-free rate, $R_b$ is the benchmark return, ϵ is the idiosyncratic error and $β_p$ is the portfolio's sensitivity to the benchmark. Since the risk free returns daily are negligible, I decided to simplify the equation by making it so that $R_f = 0$. The single-index model offers a structure for understanding the relationship between individual securities and the market. The model assumes linear relationship, systematic and unsystematic risk, homogeneous expectations, and a constant beta. So this can be expressed as:
 
-Matching with the single-index model formula of: $R_p = α + β_p​ * R_m ± ϵ$
+$$ α = R_p ​− β_p​ R_b​ ± ϵ $$
 
-To estimate the relationship between the two returns I am going to use a scatter plot where the dependent variable is $R_p$ and the independent variable is $R_b$.
+Matching with the single-index model formula of: $R_p = α + β_p​ R_b ± ϵ$
+
+To estimate the relationship between the two returns I am going to use a scatter plot where the dependent variable ($y$) is $R_p$ and the independent variable ($x$) is $R_b$. The OLS (Ordinary Least Squares) regression is the statistical engine that I used to separate "Market Returns" (Beta) from "Skill/Unique Returns" (Alpha). By inputting the dependent and independent variables in an equation we can express it the following way:
+
+$$ y = α + β_p​ x $$
+
+As it can be derive from the previous equation, $β_p​$ is the slope and $α$ is the intercept. Alpha can be seen as the "gap" between the $x$ axis and the linear equation represented. Alpha can be expressed as the average return of the portfolio when the market does exactly 0% excess return (flat day), or returns unexplainable by the benchmark ($β$).
+But for the closed form solution for alpha and beta it is needed to first look at the previous formula. To calculate the average alpha, input the average of the data and the estimation of beta. Expressed as the following:
+
+$$ \hat{α} = \bar{y} ​− \hat{β} ​\bar{x} $$
+
+This formula is the most intuitive definition of daily alpha, which normally is between 0.01% and 0.05%. To annualize this periodic (daily) alpha I used the multiplicative formula $(1 + α)^N − 1$, this formula is geometrically correct. In this case I could have used the linear approximation of $α × N$, $N$ being the number of periods the data is composed of. That is standard for small alphas (e.g., daily) but deviates for larger period (e.g., monthly) alphas.
+
+---
+### Beta
+To estimate beta I looked at the theory of the OLS model. The OLS minimizes the Sum of Squared Residuals. Taking the derivative with respect to β and setting to zero gives the analytic solution:
+
+$$ \hat{β} = (X^TX)^{-1} X^TY $$
+
+Expanding this yields the following:
+
+$$ \hat{β} = \frac{Cov(R_p, R_b)}{Var(R_b)} = \frac{\sum(x_i - \bar{x})(y_i - \bar{y})}{\sum(x_i - \bar{x})^2} $$
+
+The implementation in python of the previous formulas and process is:
+
+```python
+def ols(portfolio_returns: pd.Series, benchmark_returns: pd.Series) -> tuple[float, float]:
+    cov = ((benchmark_returns - benchmark_returns.mean()) * (portfolio_returns - portfolio_returns.mean())).sum()
+    var = ((benchmark_returns - benchmark_returns.mean()) ** 2).sum()
+    beta = cov / var
+    
+    daily_alpha = portfolio_returns.mean() - beta * benchmark_returns.mean()
+    annualized_alpha = ((1 + daily_alpha) ** benchmark_returns.size) - 1
+    total_years = benchmark_returns.size / TRADING_DAYS_1Y
+    
+    return annualized_alpha / total_years, beta
+```
+## OLS Regression Model
+
+In reality, I used the standard OLS regression model integrated in a module of `statsmodels.api`. This is for simplicity and ease of use, but also because it probably is more precise and overall better than what I could have done.
+
+But, there is a problem that needs to be addressed. Daily returns have "fat tails" and volatility clusters (VIX spikes), and the OLS model assumes constant variance of errors $(\text{Var}(ϵ_i​) = σ^2)$. When in reality we have calm and volatile markets, as well as hot stocks, different market regimes push $\text{Var}(ϵ_i​)$ making it so that $\text{Var}(ϵ_i​) \neq σ^2$. To explain this, have a look at the t-Statistic (signal-to-noise ratio). In the context of Jensen's Alpha regression $(y = α + βx + ϵ)$, the t-stat for Alpha answers:
+
+> "Is the estimated intercept $(\hat{α})$ statistically different from zero, or could this just be random noise?"
+
+The formula for the t-Statistic for alpha is:
+
+$$ t_\alpha = \frac{\hat{\alpha}}{SE(\hat{\alpha})} = \frac{\text{Estimated Alpha}}{\text{Standard Error of Alpha}} $$
+
+For the signal that produces alpha to be significant, the t-Statistic should be above 2 $(∣t∣ > 2.0)$, ideally above 3. The problem with the OLS model, as previously stated, is that it assumes Homoskedasticity. When  the financial reality is Heteroskedastic. The consequence is that the Standard Errors are biased in the model. It calculates the standard error as following:
+
+$$ SE_{OLS}(\hat{\alpha}) = \sqrt{\frac{\hat{\sigma}^2}{\sum{(x_i - \bar{x})^2}} \cdot \frac{1}{N} \cdot (\text{leverage terms})} $$
+
+Because OLS squares the residuals to get $\hat{σ}^2$, high-volatility days (crises) dominate the variance estimate. Thus, inflating $SE(\hat{\alpha})$, and deflating the t-stat. Another error is that the OLS assumes errors are uncorrelated too. In reality, volatility clusters (GARCH effects). When volatility clusters large $\epsilon$ follows large $\epsilon$. Making it so that the SE is too small, by mistaking anomalies with common returns. In this way OLS Standard Errors are TOO SMALL $→$ t-stats are TOO LARGE (False Positives). This last error is more significant than the other error of the OLS in the calculation of the t-Statistic.
+
+Summary: Heteroskedasticity + Autocorrelation → OLS Standard Errors are inconsistent (wrong). Usually downward biased (overstating significance) due to positive autocorrelation in volatility, but direction depends on the specific covariance structure of $X$ and $ϵ^2$.
+
+To solve this problem, the tool needed is different depending on the size of the period between the data. For monthly data, I would use HC3 (MacKinnon & White, 1985), and for daily / weekly data I would always use HAC (Newey & West, 1987).
+
+### Newey-West Standard Errors (HAC)
+
+HAC stands for "Heteroskedasticity and Autocorrelation Consistent". It was developed by Newey & West (1987). It fixes the covariance matrix of the coefficients $(\hat{β}​)$ without changing the coefficients themselves. The way it works is that it changes the OLS Covariance Matrix formula (shown later), the following is the formula simplified:
+
+$$ \text{Var}_{OLS}(\hat{\beta}) = (X'X)^{-1} (X'\Omega X) (X'X)^{-1} $$
+
+Where $\Omega = \sigma^2I$ (Identity matrix (matrix with 1s) → constant variance, zero correlation). It uses the Newey-West Estimator that estimates $\Omega$ directly from the residuals $\hat{ϵ}$, allowing for:
+
+1. Heteroskedasticity: Diagonal elements $ϵ^2_i$​ differ.
+2. Autocorrelation (up to lag L): Off-diagonals $\hat{\epsilon}_i \hat{\epsilon}_{i-l}$ for $l = 1..L$.
+
+$L$ (Bandwidth/Lags): How many days of autocorrelation to correct for.
+
+There is a rule of thumb to choose the $L$ variable by using this formula (Newey-West 1994): $L = \left\lfloor 4 \cdot (\frac{N}{100})^{2/9} \right\rfloor$
+
+For more information about this I suggest reading the 8 minute read article [Newey-West (HAC) Standard Errors: Formula, Lag Choice and Code](https://econometricstutor.com/econometrics/autocorrelation/remedies/newey-west-standard-errors/)
+
+---
+
+Sources:
+
