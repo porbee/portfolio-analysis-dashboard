@@ -30,7 +30,9 @@ $$ \hat{α} = \bar{y} ​− \hat{β} ​\bar{x} $$
 This formula is the most intuitive definition of daily alpha, which normally is between 0.01% and 0.05%. To annualize this periodic (daily) alpha I used the multiplicative formula $(1 + α)^N − 1$, this formula is geometrically correct. In this case I could have used the linear approximation of $α × N$, $N$ being the number of periods the data is composed of. That is standard for small alphas (e.g., daily) but deviates for larger period (e.g., monthly) alphas.
 
 ---
+
 ### Beta
+
 To estimate beta I looked at the theory of the OLS model. The OLS minimizes the Sum of Squared Residuals. Taking the derivative with respect to β and setting to zero gives the analytic solution:
 
 $$ \hat{β} = (X^TX)^{-1} X^TY $$
@@ -42,17 +44,17 @@ $$ \hat{β} = \frac{Cov(R_p, R_b)}{Var(R_b)} = \frac{\sum(x_i - \bar{x})(y_i - \
 The implementation in python of the previous formulas and process is:
 
 ```python
-def ols(portfolio_returns: pd.Series, benchmark_returns: pd.Series) -> tuple[float, float]:
+def basic_ols(portfolio_returns: pd.Series, benchmark_returns: pd.Series) -> tuple[float, float]:
     cov = ((benchmark_returns - benchmark_returns.mean()) * (portfolio_returns - portfolio_returns.mean())).sum()
     var = ((benchmark_returns - benchmark_returns.mean()) ** 2).sum()
     beta = cov / var
     
     daily_alpha = portfolio_returns.mean() - beta * benchmark_returns.mean()
-    annualized_alpha = ((1 + daily_alpha) ** benchmark_returns.size) - 1
-    total_years = benchmark_returns.size / TRADING_DAYS_1Y
+    annualized_alpha = ((1 + daily_alpha) ** TRADING_DAYS_1Y) - 1
     
-    return annualized_alpha / total_years, beta
+    return annualized_alpha, beta
 ```
+
 ## OLS Regression Model
 
 In reality, I used the standard OLS regression model integrated in a module of `statsmodels.api`. This is for simplicity and ease of use, but also because it probably is more precise and overall better than what I could have done.
@@ -90,9 +92,52 @@ $L$ (Bandwidth/Lags): How many days of autocorrelation to correct for.
 
 There is a rule of thumb to choose the $L$ variable by using this formula (Newey-West 1994): $L = \left\lfloor 4 \cdot (\frac{N}{100})^{2/9} \right\rfloor$
 
+This is the implementation in python:
+
+```python
+def hac_vs_ols(portfolio_returns: pd.Series, benchmark_returns: pd.Series) -> tuple:
+    df = pd.DataFrame({'Excess_Portfolio': portfolio_returns, 'Excess_Benchmark': benchmark_returns})
+    
+    X = sm.add_constant(df['Excess_Benchmark'])
+    y = df['Excess_Portfolio']
+    
+    ols = sm.OLS(y, X).fit()
+
+    # HAC (Newey-West)
+    lags = math.floor(4 * ((benchmark_returns.size / 100) ** (2/9)))
+    hac = sm.OLS(y, X).fit(cov_type='HAC', cov_kwds={'maxlags': lags})
+
+    return ols, hac
+```
+
+The prior implementation in python outputs the following data:
+
+| Metric | OLS (Naive) | HAC (Newey-West $L = 6$) |
+| :--- | :---: | :---: |
+| Alpha (Daily) | 0.000231 | 0.000231 |
+| Beta | 1.1102 | 1.1102 |
+| Alpha Std. Err. | 0.000185 | 0.000181 |
+| Alpha t-stat | 1.249 | 1.277 |
+| Alpha p-value | 0.2121 | 0.2016 |
+
+The reason for this result is that the generate_sample_returns function borrowed from [here](https://github.com/romanmichaelpaolucci/Quant-Guild-Library/blob/main/2026%20Video%20Lectures/130.%20Projects%20to%20Help%20you%20Become%20a%20Quant%20(Beginner)/01%20-%20Quant%20Trader/01%20-%20Intro%20-%20Trading%20Dashboard/generate_sample_data.py) creates data that satisfies every single OLS assumption perfectly:
+
+| Assumption | Code |
+| :--- | :--- |
+| Linearity | `portfolio = alpha + beta * spy + epsilon` |
+| Exogeneity | `epsilon` generated independent of `spy` |
+| Homoskedasticity | `scale = idio_vol_daily` (constant) |
+| No Autocorrelation | `size = n_days` ([i.i.d.](#reference_01) draws) |
+| Normality | `rng.normal(...)` |
+| No Multicollinearity | Single factor `spy` |
+
+Consequence: The OLS Standard Error formula $(\hat{\sigma}^2 (X'X)^{-1})$ is the Minimum Variance Unbiased Estimator (MVUE) of the true coefficient variance. 
+
 For more information about this I suggest reading the 8 minute read article [Newey-West (HAC) Standard Errors: Formula, Lag Choice and Code](https://econometricstutor.com/econometrics/autocorrelation/remedies/newey-west-standard-errors/)
 
 ---
 
-Sources:
+References:
 
+<span id="reference_01"></span>
+1. Independent and identically distributed random variables
