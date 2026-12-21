@@ -1,6 +1,6 @@
 """ 
     TODO:
-    numeric results: sharpe, sortino, cagr, volatility, max drawdown
+    numeric results: cagr, volatility, max drawdown
     
     graphic results (rolling 63d): equity curve ($ growth), drawdown from peak, rolling sharpe, rolling 
     fama french betas, fama french 5-factor loadings, fama french 5-factor regression, fama french 
@@ -22,7 +22,19 @@ def sharpe_ratio(portfolio_returns_daily: pd.Series, risk_free_daily: float = 0.
     excess = portfolio_returns_daily - risk_free_daily
     excess_std_daily = excess.std()
     
+    if excess_std_daily == 0.0 or np.isnan(excess_std_daily):
+        return np.nan
+    
     return excess.mean() / excess_std_daily
+
+def sortino_ratio(portfolio_returns_daily: pd.Series, risk_free_daily: float = 0.0) -> float:
+    excess = portfolio_returns_daily - risk_free_daily
+    sigma_down = math.sqrt(sum(np.minimum(portfolio_returns_daily - risk_free_daily, 0) ** 2) / excess.size)
+    
+    if sigma_down == 0.0 or np.isnan(sigma_down):
+        return np.nan
+    
+    return excess.mean() / sigma_down
 
 def hac_regression(portfolio_returns: pd.Series, benchmark_returns: pd.Series)  -> dict[str, np.float64]:
     X = sm.add_constant(benchmark_returns)
@@ -40,9 +52,8 @@ def hac_regression(portfolio_returns: pd.Series, benchmark_returns: pd.Series)  
         'r2': model.rsquared,
         'adjusted_r2': model.rsquared_adj
     }
-    print(model)
+    
     return results
-
 
 if __name__ == "__main__":
     import os
@@ -57,7 +68,8 @@ if __name__ == "__main__":
         'alpha_annual': regression['alpha_annual'],
         'beta': regression['beta'],
         'r2': regression['r2'],
-        'sharpe_annual': sharpe_ratio(returns["portfolio_return"]) * math.sqrt(TRADING_DAYS_1Y)
+        'sharpe_annual': sharpe_ratio(returns["portfolio_return"]) * math.sqrt(TRADING_DAYS_1Y),
+        'sortino_annual': sortino_ratio(returns["portfolio_return"]) * math.sqrt(TRADING_DAYS_1Y)
     }
     
-    print(dashboard, regression)
+    print(dashboard)

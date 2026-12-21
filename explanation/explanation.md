@@ -158,6 +158,8 @@ $$ \sigma_D = \underbrace{\sqrt{\frac{1}{n}\sum_{t = 1}^{n} \left[\text{min}(r_t
 
 The $\text{min}(\cdot\cdot\cdot, 0)$ inside the downwards standard deviation $(\sigma_D)$ formula makes days at or above the MAR (Minimum Acceptable Return, $\text{MAR} = r_f$) contribute zero to the sum. But still count in $\frac{1}{n}$, which stores how often losses (and gains) happen. As stated previously, risk free rate returns are not considered in code.
 
+For more info on the Sortino ratio, I reccomend reading [Sortino: A ‘Sharper’ Ratio](http://www.redrockcapital.com/Sortino__A__Sharper__Ratio_Red_Rock_Capital.pdf), it is a short paper worth reading.
+
 ---
 
 References:
