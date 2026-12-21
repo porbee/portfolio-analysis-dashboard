@@ -160,6 +160,12 @@ The $\text{min}(\cdot\cdot\cdot, 0)$ inside the downwards standard deviation $(\
 
 For more info on the Sortino ratio, I reccomend reading [Sortino: A ‘Sharper’ Ratio](http://www.redrockcapital.com/Sortino__A__Sharper__Ratio_Red_Rock_Capital.pdf), it is a short paper worth reading.
 
+## Compound Annual Growth Rate (CAGR)
+
+The CAGR formula gives an annualized rate of return, which is useful for comparing the performance of different investments over time. CAGR is the constant annual return that would carry $W_0$​ to $W_T$​ over $T$ years:
+
+$$ \text{CAGR} = \left(\frac{W_T}{W_0}\right)^{\frac{1}{T}} - 1, \qquad T = \frac{n}{252} $$
+
 ---
 
 References:

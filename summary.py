@@ -1,10 +1,6 @@
 """ 
     TODO:
-    numeric results: cagr, volatility, max drawdown
-    
-    graphic results (rolling 63d): equity curve ($ growth), drawdown from peak, rolling sharpe, rolling 
-    fama french betas, fama french 5-factor loadings, fama french 5-factor regression, fama french 
-    3-factor and capm, spy benchmark (cagr, sharpe, vol, mdd)
+    numeric results: cagr, max drawdown
 """
 
 import numpy as np
@@ -17,6 +13,18 @@ import statsmodels.api as sm
 TRADING_DAYS_1Y = 252
 
 # NUMERIC RESULTS
+
+def growth_index(portfolio_returns: pd.Series, start_value: float = 1.0) -> pd.Series:
+    return start_value * (1.0 + portfolio_returns).cumprod()
+
+def cagr(portfolio_returns: pd.Series, final_value: float | None = None, start_value: float = 1.0) -> float:
+    if final_value == None:
+        final_value = growth_index(portfolio_returns).iloc[-1]
+    
+    if start_value <= 0 or final_value <= 0 or portfolio_returns.size <= 0:
+        return np.nan
+    
+    return (final_value / start_value) ** (1 / (portfolio_returns.size / TRADING_DAYS_1Y)) - 1
 
 def sharpe_ratio(portfolio_returns_daily: pd.Series, risk_free_daily: float = 0.0) -> float:
     excess = portfolio_returns_daily - risk_free_daily
@@ -69,7 +77,9 @@ if __name__ == "__main__":
         'beta': regression['beta'],
         'r2': regression['r2'],
         'sharpe_annual': sharpe_ratio(returns["portfolio_return"]) * math.sqrt(TRADING_DAYS_1Y),
-        'sortino_annual': sortino_ratio(returns["portfolio_return"]) * math.sqrt(TRADING_DAYS_1Y)
+        'sortino_annual': sortino_ratio(returns["portfolio_return"]) * math.sqrt(TRADING_DAYS_1Y),
+        'volatility': returns["portfolio_return"].std() * math.sqrt(TRADING_DAYS_1Y) * 100,
+        'cagr': cagr(returns["portfolio_return"]),
     }
     
     print(dashboard)
