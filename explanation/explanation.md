@@ -133,7 +133,7 @@ The reason for this result is that the generate_sample_returns function borrowed
 | Linearity | `portfolio = alpha + beta * spy + epsilon` |
 | Exogeneity | `epsilon` generated independent of `spy` |
 | Homoskedasticity | `scale = idio_vol_daily` (constant) |
-| No Autocorrelation | `size = n_days` ([i.i.d.](#reference_01) draws) |
+| No Autocorrelation | `size = n_days` (<span id="source_01"></span> [i.i.d.](#reference_01) draws) |
 | Normality | `rng.normal(...)` |
 | No Multicollinearity | Single factor `spy` |
 
@@ -166,9 +166,37 @@ The CAGR formula gives an annualized rate of return, which is useful for compari
 
 $$ \text{CAGR} = \left(\frac{W_T}{W_0}\right)^{\frac{1}{T}} - 1, \qquad T = \frac{n}{252} $$
 
----
+## Maximum Drawdown (MDD)
 
-References:
+There is a problem with the CAGR. It only takes into account the final value, without taking into account how much the portfolio's value has gone down over that time period. MDD is the first genuinely path-dependent statistic in the dashboard: it measures the worst peak-to-trough loss an investor would have actually suffered sitting through the strategy. Two strategies with identical mean, vol, Sharpe, Sortino, and CAGR can have completely different MDDs. The mathematical representation is:
+
+$$ W_t = \prod_{s = 1}^{t}(1 + r_s), \qquad P_t = \underset{0 \leq s \leq t}{\text{max}} W_s \quad (\text{running peak}) $$
+$$ D_t = \frac{W_t}{P_t} - 1 \in [-1, 0] \qquad (\text{drawdown at time } t) $$
+$$ \text{MDD} = \underset{\text{at } t}{\text{min }} D_t $$
+
+Knowing that, the basic implementation is the following:
+
+```python
+def basic_mdd(returns: pd.Series) -> float:
+    wealth = growth_index(returns)
+    max, min = 1.0, 0.0
+    
+    for i in range(wealth.size):
+        max = wealth.iloc[i] if wealth.iloc[i] > max else max
+        if wealth.iloc[i] < max:
+            curr = -max / wealth.iloc[i] + 1
+            min = curr if curr < min else min
+    return min
+```
+
+In random-walk theory (work in log space, where wealth is a Brownian motion with log-drift μL​ and vol σ), drawdowns get more violent the bigger the sample data becomes. As stated in the journal article "[On the Maximum Drawdown of a Brownian Motion](https://www.cs.rpi.edu/~magdon/ps/journal/drawdown_journal.pdf)"; On a driftless benchmark $(\mu_L = 0)$, Lévy's reflection theorem says the drawdown process $P_t​ − W_t$​ behaves like a reflected **Brownian motion**, and the expected maximum drawdown over horizon $T$ grows like:
+
+$$ E[\text{MDD}_T] \approx \sqrt{\frac{\pi}{2}} \sigma \sqrt{T} $$
+
+## References
 
 <span id="reference_01"></span>
-1. Independent and identically distributed random variables
+1. [^](#source_01) Independent and identically distributed random variables
+
+## Further reading
++ Magdon-Ismail, M. and A. Atiya, "Maximum Drawdown", Risk Magazine (October), 2004. (http://alumnus.caltech.edu/~amir/mdd-risk.pdf [Archived](https://web.archive.org/web/20120227045357/http://alumnus.caltech.edu/~amir/mdd-risk.pdf) 2012-02-27 at the Wayback Machine)
