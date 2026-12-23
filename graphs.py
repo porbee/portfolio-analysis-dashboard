@@ -21,7 +21,7 @@ LAYOUT = dict(template="plotly_dark", height=500, width=1200, hovermode="x unifi
               legend=dict(orientation="h", yanchor="bottom", xanchor="right", y=1.0, x=1.0))
 '''
 
-from summary import growth_index, drawdown_path
+from summary import growth_index, drawdown_path, rolling_sharpe
 
 def layout(title: str) -> dict:
     return dict(template="plotly_dark", height=500, width=1200, hovermode="x unified", 
@@ -54,7 +54,14 @@ def plot_drawdown_path(df: pd.DataFrame):
     fig.show()
 
 def plot_rolling_sharpe(df: pd.DataFrame):
-    rsh: pd.Series[np.float64] = 
+    rsh: pd.Series[np.float64] = rolling_sharpe(df["portfolio_return"]).dropna()
+    
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x = df["date"], y = rsh, name = "Sharpe", line=dict(color="rgba(251, 191, 36, 1.0)", width=1.8),
+                            fill="tozeroy", fillcolor="rgba(251, 191, 36, 0.1)"))
+    fig.add_hline(y=1.0, line=dict(color="rgba(148,163,184,0.5)", width=1, dash="dash"))
+    fig.update_layout(layout("Rolling Sharpe"))
+    fig.show()
 
 if __name__ == "__main__":
     import os
@@ -63,4 +70,4 @@ if __name__ == "__main__":
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
     
-    plot_drawdown_path(returns)
+    plot_rolling_sharpe(returns)

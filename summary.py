@@ -98,15 +98,6 @@ def hac_regression(portfolio_returns: pd.Series[np.float64], benchmark_returns: 
     return results
 
 def calculate_all(returns: pd.DataFrame, window: int):
-    return 
-
-if __name__ == "__main__":
-    import os
-    
-    here = os.path.dirname(os.path.abspath(__file__))
-    csv_path = os.path.join(here, "sample_portfolio_returns.csv")
-    returns = pd.read_csv(csv_path)
-    
     regression = hac_regression(returns["portfolio_return"], returns["SPY"])
     
     dashboard = {
@@ -120,7 +111,17 @@ if __name__ == "__main__":
         'mdd': mdd(returns["portfolio_return"]),
         'rolling_sharpe': rolling_sharpe(returns["portfolio_return"], window).dropna(),
         'benchmark_data': {'cagr': cagr(returns["SPY"]),
-                           'sharpe': sharpe_ratio(returns["SPY"]) * np.sqrt(TRADING_DAYS_1Y),
-                           'volatility': returns["SPY"].std() * np.sqrt(TRADING_DAYS_1Y),
-                           'mdd': mdd(returns["SPY"])}
+                            'sharpe': sharpe_ratio(returns["SPY"]) * np.sqrt(TRADING_DAYS_1Y),
+                            'volatility': returns["SPY"].std() * np.sqrt(TRADING_DAYS_1Y),
+                            'mdd': mdd(returns["SPY"])}
     }
+    
+    return dashboard
+
+if __name__ == "__main__":
+    import os
+    
+    here = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(here, "sample_portfolio_returns.csv")
+    returns = pd.read_csv(csv_path)
+    
