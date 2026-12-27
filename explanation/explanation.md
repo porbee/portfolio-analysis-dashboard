@@ -193,6 +193,60 @@ In random-walk theory (work in log space, where wealth is a Brownian motion with
 
 $$ E[\text{MDD}_T] \approx \sqrt{\frac{\pi}{2}} \sigma \sqrt{T} $$
 
+I specified when the maximum drawdown happened, how big was the drawdown in percentage lost from previous peak, how many days it took to get from peak to maximum drawdown and how many days until the recovery, if there was any recovery.
+
+## Fama-French 5-Factor Regression
+
+There is a fundamental problem with CAPM, it fails to explain why **Value** stocks beat **Growth** stocks, and Small caps beat Large caps over long horizons. To remember, the basic formula that CAPM follows is:
+
+$$ R_p = \alpha ​+ \beta_{Mkt} ​×​ R_{Mkt}​ + \epsilon $$
+
+Fama-French 3-Factor (1993) is more detailed in *what* is that thing that grows your portfolio. To understand more, look at the formula:
+
+$$ R_p = R_f + \alpha + \beta_{Mkt} Mkt + \beta_{SMB} SMB + \beta_{HML} HML + \epsilon $$
+
+As you can see, the 3-factor model expands our previous market beta $(\beta_{Mkt})$ into 3 different factors. Fama-French calls them "Factor Premiums". The $\beta$ is analogous to the classical $\beta$ but not equal to it. SMB stands for "Small (market cap) Minus Big", it measures the historic returns of small caps over big caps. And HML for "High (Book / Market) Minus Low", it measures historic returns of value (High Book/Market) stocks over growth (Low Book/Market) stocks. "Alpha" shrinks because you are now getting paid for taking Size and Value risk, not just Market risk.
+
+Fama-French 5-Factor (2015) is even more detailed, Fama and French added two more factors, profitability and investment. The equation it defines is:
+
+$$ R_p = \alpha + \beta_{Mkt} Mkt + \beta_{SMB} SMB + \beta_{HML} HML + \beta_{RMW} RMW + \beta_{CMA} CMA + \epsilon $$
+
+The quality / profitability factor (Robust Minus Weak - RMW) is the difference between the returns of firms with robust (high) and weak (low) **operating** profitability; and the investment factor (Conservative Minus Aggresive - CMA) is the difference between the returns of firms that invest conservatively (low asset growth) and firms that invest aggressively. Adding these two factors makes the HML (High (Book / Market) Minus Low) factors redundant since the series of HML returns are explained by the other factors (most notably CMA which has a 0.7 correlation with HML).
+
+Alpha in both of the models can reflect genuine mispricing or simply statistical noise. A small alpha that is not statistically distinguishable from zero is commonly treated as consistent with noise rather than reliable abnormal performance.
+
+### Regression
+
+I ran a Multiple Linear Regression (OLS) with 5 independent variables (plus intercept). The equation I used to calculate the solution:
+
+$$ R_{p,t} - R_{f,t} = \alpha + \beta_{Mkt} (Mkt_t - R_{f,t}) + \beta_{SMB} SMB_t + \beta_{HML} HML_t + \beta_{RMW} RMW_t + \beta_{CMA} CMA_t + \epsilon_t $$
+
+For the linear regression plot, the dependent variable $(Y)$ I selected is the portfolio excess return $(R_p​ − R_f​)$. And the independent variables $(X)$ are the Factor Returns. It is important to not subtract $R_f$ from SMB, HML, RMW and CMA. As they are already zero-cost portfolio returns. All of the following variable definitions are excess returns or long-short spreads. The risk free rate in "t" (daily) intervals is, as previously done, rounded to 0 for simplicity. I used HAC Standard Errors (Newey-West) for daily data and used the same formula for calculating the maximum lags the model uses.
+
+| Factor | Factor Ticker (Kenneth French library) | Construction | Meaning |
+| :--- | :--- | :--- | :--- |
+| Market | `Mkt-RF` | Market Index (benchmark) - Risk Free Rate | Systematic Market Risk (Beta) |
+| Size | `SMB` | Small Cap - Big Cap | "Size Premium" |
+| Value | `HML` | High B/M (Value) - Low B/M (Growth) | "Value Premium" |
+| Profitability | `RMW` | Robust (High Op. Prof.) - Weak (Low Op. Prof.) | "Quality / Profitability Premium" |
+| Investment | `CMA` | Conservative (Low Inv.) - Aggresive (High Inv.) | "Investment Premium" |
+
+The factor data from the [Kenneth French data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html#Research) is needed in order to do the regression, instead of fetching the `F-F_Research_Data_5_Factors_2x3_daily_CSV.zip` and cleaning the data. I used the `pandas_datareader.data` library to fetch the daily Fama-French 5 Factors. The data frame we get has a 'RF' column (daily risk free), we use OUR portfolio RF (0) for excess calc, but we use FF5's Mkt-RF, SMB, HML, RMW, CMA.
+
+In the Fama-French models, the loadings $(\beta)$ are sensitivities, meaning that if Factor "X" goes up 1%, my portfolio goes up $\beta_X$​%. Each factor's positivity or negativity has a meaning, except for the **Market (benchmark) Excess** loading, that will be > 0, meaning that the portfolios value follows the benchmarks's returns. In the case of the SMB $(\beta_{Size}​)$, being > 0 means that the portfolio tilts small cap, and if negative the portfolio tilts large cap. Then, HML $(\beta_{Value}​)$ > 0 means value and < 0 means growth tilt. If RMW $(\beta_{Profit}​)$ > 0 means profitable / quality and < 0 means unprofitable / junk tilt. And finally, CMA $(\beta_{Invest}​)$ > 0 means conservative and < 0 means aggresive tilt.
+
+As I previously said, HML in the 5-Factor model is redundant. This is because as Fama & French proved mathematically in 2015:
+
+$$ HML \approx 0.5 \cdot RMW + 0.5 \cdot CMA $$
+
+This can be translated as "**Value = Profitable + Conservative**". So in practice:
+
++ Correlation(HML, RMW) $\approx$ 0.3 - 0.5
++ Correlation(HML, CMA) $\approx$ 0.6 - 0.7
++ VIF (Variance Inflation Factor) for HML often > 5
+
+So, the result is that the standard errors for HML, RMW and CMA inflate. T-stats dropping.
+
 ## References
 
 <span id="reference_01"></span>
@@ -200,3 +254,5 @@ $$ E[\text{MDD}_T] \approx \sqrt{\frac{\pi}{2}} \sigma \sqrt{T} $$
 
 ## Further reading
 + Magdon-Ismail, M. and A. Atiya, "Maximum Drawdown", Risk Magazine (October), 2004. (http://alumnus.caltech.edu/~amir/mdd-risk.pdf [Archived](https://web.archive.org/web/20120227045357/http://alumnus.caltech.edu/~amir/mdd-risk.pdf) 2012-02-27 at the Wayback Machine)
++ Fama, E. F.; French, K. R. (1993). "Common risk factors in the returns on stocks and bonds". Journal of Financial Economics. 33: 3–56. doi:[10.1016/0304-405X(93)90023-5](https://doi.org/10.1016%2F0304-405X%2893%2990023-5).
++ Fama, E. F.; French, K. R. (2015). "A Five-Factor Asset Pricing Model". Journal of Financial Economics. 116: 1–22. doi:[10.1016/j.jfineco.2014.10.010](https://doi.org/10.1016%2Fj.jfineco.2014.10.010).

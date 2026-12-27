@@ -1,17 +1,9 @@
-"""
-    TODO:
-    
-    graphic results (rolling 63d): rolling 
-    fama french betas, fama french 5-factor loadings, fama french 5-factor regression, fama french 
-    3-factor and capm
-"""
+# TODO: rolling fama-french factor betas
 
 import numpy as np
 import math as math
 import pandas as pd
 import plotly.graph_objects as go
-
-TRADING_DAYS_1Y = 252
 
 '''
 LAYOUT = dict(template="plotly_dark", height=500, width=1200, hovermode="x unified", 
@@ -21,7 +13,7 @@ LAYOUT = dict(template="plotly_dark", height=500, width=1200, hovermode="x unifi
               legend=dict(orientation="h", yanchor="bottom", xanchor="right", y=1.0, x=1.0))
 '''
 
-from summary import growth_index, drawdown_path, rolling_sharpe
+from summary import growth_index, drawdown_path, rolling_sharpe, run_ff5_regression
 
 def layout(title: str) -> dict:
     return dict(template="plotly_dark", height=500, width=1200, hovermode="x unified", 
@@ -63,6 +55,23 @@ def plot_rolling_sharpe(df: pd.DataFrame):
     fig.update_layout(layout("Rolling Sharpe"))
     fig.show()
 
+def plot_fama_french_loadings(df: pd.DataFrame):
+    ffl = run_ff5_regression(df["portfolio_return"], df["date"])
+    loadings = {l: [ffl[l]['loading'], ffl[l]['p_value'], ffl[l]['t_stat']] for l in ffl if l.startswith("Beta_")}
+    factor_names = [l for l in loadings]
+    betas = [loadings[l][0] for l in loadings]
+    opacity = [1.0 if loadings[l][1] < 0.05 else 0.35 for l in loadings]
+    
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x = factor_names, y = betas, name = "Sharpe", 
+                         marker=dict(color=["#60a5fa", "#4ade80", "#fbbf24", "#c084fc", "#f472b6"], opacity=opacity),
+                         text=[f"{v:+.2f}" for v in betas], textposition="outside",
+                         hovertext=[f"t={loadings[l][2]:.2f}, p={loadings[l][1]:.3f}" for l in loadings]))
+    fig.add_hline(y=0.0, line=dict(color="rgba(148, 163, 184, 0.4)", width=1))
+    fig.update_layout(layout("Fama-French 5-Factor Values (β)"))
+    fig.show()
+    
+
 if __name__ == "__main__":
     import os
     
@@ -70,4 +79,4 @@ if __name__ == "__main__":
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
     
-    plot_rolling_sharpe(returns)
+    plot_fama_french_loadings(returns)

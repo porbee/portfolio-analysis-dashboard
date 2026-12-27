@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from typing import Any
 
 # GENERAL DATA
 
@@ -64,9 +65,6 @@ def sharpe_ratio(portfolio_returns_daily: pd.Series[np.float64], risk_free_daily
 
 def rolling_sharpe(portfolio_returns_daily: pd.Series[np.float64], window: int = 63, risk_free_daily: float = 0.0) -> pd.Series[np.float64]:
     excess = portfolio_returns_daily - risk_free_daily
-    
-    res = (excess.rolling(window).mean() / excess.rolling(window).std()) * np.sqrt(TRADING_DAYS_1Y)
-    print(res)
     return (excess.rolling(window).mean() / excess.rolling(window).std()) * np.sqrt(TRADING_DAYS_1Y)
 
 def sortino_ratio(portfolio_returns_daily: pd.Series[np.float64], risk_free_daily: float = 0.0) -> float:
@@ -79,31 +77,138 @@ def sortino_ratio(portfolio_returns_daily: pd.Series[np.float64], risk_free_dail
     return excess.mean() / sigma_down
 
 def hac_regression(portfolio_returns: pd.Series[np.float64], benchmark_returns: pd.Series[np.float64])  -> dict[str, np.float64]:
+    # ols regression
     X = sm.add_constant(benchmark_returns)
     y = portfolio_returns
     
-    lags: int = int(np.floor([4 * ((benchmark_returns.size / 100) ** (2/9))])[0])
+    lags = int(np.floor([4 * ((benchmark_returns.size / 100) ** (2/9))])[0])
     model = sm.OLS(y, X).fit(cov_type='HAC', cov_kwds={'maxlags': lags})
     
-    results = {
-        'alpha_daily': model.params['const'],
-        'alpha_annual': ((1 + model.params['const']) ** (TRADING_DAYS_1Y)) - 1,
-        'beta': model.params['SPY'],
-        'alpha_tstat': model.tvalues['const'],
-        'alpha_pval': model.pvalues['const'],
-        'r2': model.rsquared,
-        'adjusted_r2': model.rsquared_adj
+    # formatting and outputting
+    results = {}
+    params = model.params
+    tvals = model.tvalues
+    pvals = model.pvalues
+    bse = model.bse
+    
+    for key, pretty in zip(['const', 'SPY'], ['Alpha', 'Beta']):
+        beta = params[key]
+        
+        results[pretty] = {
+            'loading': beta,
+            'annualized_alpha' if key == 'const' else 'loading': ((1 + beta) ** TRADING_DAYS_1Y) - 1 if key == 'const' else beta,
+            'std_err': bse[key],
+            't_stat': tvals[key],
+            'p_value': pvals[key]
+        }
+    
+    results['summary'] = {
+        'r_squared': model.rsquared,
+        'adj_r_squared': model.rsquared_adj,
+        'nobs': int(model.nobs),
+        'f_statistic': model.fvalue,
+        'f_p_value': model.f_pvalue
     }
     
     return results
 
+def get_fama_french_factors(date: pd.Series[str], five_factor: bool = True) -> pd.DataFrame:
+    start = date.iloc[0]
+    end = date.iloc[date.size - 1]
+    
+    try:
+        import pandas_datareader.data as web  # type: ignore
+
+        name = ("F-F_Research_Data_5_Factors_2x3_daily" if five_factor
+                else "F-F_Research_Data_Factors_daily")
+        ff = web.DataReader(name, "famafrench", start, end)[0]
+        
+        factor_cols = ff.columns.tolist()
+        ff[factor_cols] = ff[factor_cols] / 100.0
+        
+        idx = pd.Series([str(elem) for elem in ff.index.tolist()])
+        ff = ff.set_index(idx.rename("Date"))
+        
+        return ff
+    except Exception:
+        pass
+
+def run_ff_regression(portfolio_returns: pd.Series[np.float64], date: pd.Series[str], risk_free_daily: pd.Series[np.float64] | None = None, five_factor: bool = True) -> dict[str, dict[str, np.float64]]:
+    # ordering data and aligning ff to portfolio data
+    ff = get_fama_french_factors(date, five_factor)
+    
+    port_df = portfolio_returns.to_frame(name='Portfolio')
+    
+    risk_free_daily = pd.Series([0.0] * date.size) if risk_free_daily is None else risk_free_daily
+    port_df = port_df.join(risk_free_daily.rename('RF'), how='left')
+    port_df['Excess'] = port_df['Portfolio'] - port_df['RF']
+    port_df = port_df.set_index(date.rename("Date"))
+    
+    data = port_df[['Excess']].join(ff[ff.columns.tolist()[:-1]], on='Date').dropna()
+    
+    if len(data['Excess']) < 60:
+        raise ValueError(f"Insufficient overlapping data ({len(data)} days). Need > 60.")
+    
+    # ols regression
+    y = data['Excess']
+    X = data[ff.columns.tolist()[:-1]]
+    X = sm.add_constant(X)
+    
+    lags = int(np.floor([4 * ((data["Excess"].size / 100) ** (2/9))])[0])
+    model = sm.OLS(y, X).fit(cov_type='HAC', cov_kwds={'maxlags': lags})
+    
+    # formatting and outputting
+    results = {}
+    params = model.params
+    tvals = model.tvalues
+    pvals = model.pvalues
+    bse = model.bse
+
+    factor_names = ['const', 'Mkt-RF', 'SMB', 'HML', 'RMW', 'CMA']
+    pretty_names = ['Alpha (Intercept)', 'Beta Market', 'Beta SMB (Size)', 
+                    'Beta HML (Value)', 'Beta RMW (Profitability)', 'Beta CMA (Investment)']
+    
+    for key, pretty in zip(factor_names, pretty_names) if five_factor else zip(factor_names[:-2], pretty_names[:-2]):
+        beta = params[key]
+        
+        results[pretty] = {
+            'loading': beta,
+            'annualized_alpha' if key == 'const' else 'loading': ((1 + beta) ** TRADING_DAYS_1Y) - 1 if key == 'const' else beta,
+            'std_err': bse[key],
+            't_stat': tvals[key],
+            'p_value': pvals[key]
+        }
+    
+    results['summary'] = {
+        'r_squared': model.rsquared,
+        'adj_r_squared': model.rsquared_adj,
+        'nobs': int(model.nobs),
+        'f_statistic': model.fvalue,
+        'f_p_value': model.f_pvalue
+    }
+    
+    return results
+
+def format_ff_regression_to_table(regression: dict) -> pd.DataFrame:
+    summary = pd.DataFrame()
+    summary["Factor"] = [f for f in regression][:-1] # avoid summary
+    regression = {f: regression[f] for f in summary["Factor"]}
+    
+    summary["Beta"] = ["%+.4f" % (regression[f]["loading"]) for f in regression]
+    summary["Annualized"] = ["%.2f" % (regression[f]["annualized_alpha"] * 100) + "%" if f is summary["Factor"][0] else "-" for f in regression]
+    summary["T-Stat"] = ["%.2f" % (regression[f]["t_stat"]) for f in regression]
+    summary["P-Value"] = ["%.3f" % (regression[f]["p_value"]) for f in regression]
+    return summary
+
 def calculate_all(returns: pd.DataFrame, window: int):
-    regression = hac_regression(returns["portfolio_return"], returns["SPY"])
+    capm_regression = hac_regression(returns["portfolio_return"], returns["SPY"])
+    fama_french_5f_reg = run_ff_regression(returns["portfolio_return"], returns["date"], five_factor = True)
+    fama_french_3f_reg = run_ff_regression(returns["portfolio_return"], returns["date"], five_factor = False)
     
     dashboard = {
-        'alpha_annual': regression['alpha_annual'],
-        'beta': regression['beta'],
-        'r2': regression['r2'],
+        'alpha_annual': capm_regression["Alpha"]["annualized_alpha"],
+        'beta': capm_regression["Beta"]["loading"],
+        'r_2': capm_regression["summary"]["r_squared"],
         'sharpe_annual': sharpe_ratio(returns["portfolio_return"]) * np.sqrt(TRADING_DAYS_1Y),
         'sortino_annual': sortino_ratio(returns["portfolio_return"]) * np.sqrt(TRADING_DAYS_1Y),
         'volatility': returns["portfolio_return"].std() * np.sqrt(TRADING_DAYS_1Y),
@@ -113,7 +218,10 @@ def calculate_all(returns: pd.DataFrame, window: int):
         'benchmark_data': {'cagr': cagr(returns["SPY"]),
                             'sharpe': sharpe_ratio(returns["SPY"]) * np.sqrt(TRADING_DAYS_1Y),
                             'volatility': returns["SPY"].std() * np.sqrt(TRADING_DAYS_1Y),
-                            'mdd': mdd(returns["SPY"])}
+                            'mdd': mdd(returns["SPY"])},
+        "regressions": {"ff5": {"table": format_ff_regression_to_table(fama_french_5f_reg), "r_2": fama_french_5f_reg["summary"]["r_squared"]},
+                        "ff3": {"table": format_ff_regression_to_table(fama_french_3f_reg), "r_2": fama_french_3f_reg["summary"]["r_squared"]},
+                        "capm": {"table": format_ff_regression_to_table(capm_regression), "r_2": capm_regression["summary"]["r_squared"]}},
     }
     
     return dashboard
@@ -124,4 +232,3 @@ if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
-    
