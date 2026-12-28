@@ -1,5 +1,3 @@
-# TODO: rolling fama-french factor betas
-
 import numpy as np
 import math as math
 import pandas as pd
@@ -13,7 +11,7 @@ LAYOUT = dict(template="plotly_dark", height=500, width=1200, hovermode="x unifi
               legend=dict(orientation="h", yanchor="bottom", xanchor="right", y=1.0, x=1.0))
 '''
 
-from summary import growth_index, drawdown_path, rolling_sharpe, run_ff5_regression
+from summary import growth_index, drawdown_path, rolling_sharpe, run_ff_regression, rolling_ff5_betas
 
 def layout(title: str) -> dict:
     return dict(template="plotly_dark", height=500, width=1200, hovermode="x unified", 
@@ -51,13 +49,14 @@ def plot_rolling_sharpe(df: pd.DataFrame):
     fig = go.Figure()
     fig.add_trace(go.Scatter(x = df["date"], y = rsh, name = "Sharpe", line=dict(color="rgba(251, 191, 36, 1.0)", width=1.8),
                             fill="tozeroy", fillcolor="rgba(251, 191, 36, 0.1)"))
-    fig.add_hline(y=1.0, line=dict(color="rgba(148,163,184,0.5)", width=1, dash="dash"))
+    fig.add_hline(y=1.0, line=dict(color="rgba(148, 163, 184, 0.4)", width=1, dash="dash"))
     fig.update_layout(layout("Rolling Sharpe"))
     fig.show()
 
 def plot_fama_french_loadings(df: pd.DataFrame):
-    ffl = run_ff5_regression(df["portfolio_return"], df["date"])
-    loadings = {l: [ffl[l]['loading'], ffl[l]['p_value'], ffl[l]['t_stat']] for l in ffl if l.startswith("Beta_")}
+    ffl = run_ff_regression(df["portfolio_return"], df["date"])
+    loadings = {l: [ffl[l]['loading'], ffl[l]['p_value'], ffl[l]['t_stat']] for l in ffl if l.startswith("Beta ")}
+    
     factor_names = [l for l in loadings]
     betas = [loadings[l][0] for l in loadings]
     opacity = [1.0 if loadings[l][1] < 0.05 else 0.35 for l in loadings]
@@ -67,10 +66,23 @@ def plot_fama_french_loadings(df: pd.DataFrame):
                          marker=dict(color=["#60a5fa", "#4ade80", "#fbbf24", "#c084fc", "#f472b6"], opacity=opacity),
                          text=[f"{v:+.2f}" for v in betas], textposition="outside",
                          hovertext=[f"t={loadings[l][2]:.2f}, p={loadings[l][1]:.3f}" for l in loadings]))
-    fig.add_hline(y=0.0, line=dict(color="rgba(148, 163, 184, 0.4)", width=1))
+    fig.add_hline(y = 0.0, line = dict(color="rgba(148, 163, 184, 0.4)", width=1))
     fig.update_layout(layout("Fama-French 5-Factor Values (β)"))
     fig.show()
+
+def plot_rolling_ff_loadings(df: pd.DataFrame, window: int = 63):
+    factor_colors = {"Beta Market": "#60a5fa", "Beta SMB (Size)": "#4ade80", "Beta HML (Value)": "#fbbf24", "Beta RMW (Profitability)": "#c084fc", "Beta CMA (Investment)": "#f472b6"}
+    rolling_ff = rolling_ff5_betas(df["portfolio_return"], df["date"], window = window)
     
+    fig = go.Figure()
+    for col in rolling_ff.columns[2:]:
+        fig.add_trace(go.Scatter(
+            x = rolling_ff["Date"], y = rolling_ff[col], name = col,
+            line = dict(color = factor_colors[col], width=1.8),
+            stackgroup = None))
+    fig.add_hline(y = 0.0, line = dict(color="rgba(148, 163, 184, 0.4)", width=1))
+    fig.update_layout(layout(f"Rolling Fama-French Factor Betas ({window}-day window)"))
+    fig.show()
 
 if __name__ == "__main__":
     import os
@@ -79,4 +91,4 @@ if __name__ == "__main__":
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
     
-    plot_fama_french_loadings(returns)
+    plot_rolling_ff_loadings(returns)

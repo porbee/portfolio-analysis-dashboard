@@ -1,9 +1,6 @@
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
-from typing import Any
-
-# GENERAL DATA
 
 TRADING_DAYS_1Y = 252
 
@@ -62,10 +59,6 @@ def sharpe_ratio(portfolio_returns_daily: pd.Series[np.float64], risk_free_daily
         return np.nan
     
     return excess.mean() / excess_std_daily
-
-def rolling_sharpe(portfolio_returns_daily: pd.Series[np.float64], window: int = 63, risk_free_daily: float = 0.0) -> pd.Series[np.float64]:
-    excess = portfolio_returns_daily - risk_free_daily
-    return (excess.rolling(window).mean() / excess.rolling(window).std()) * np.sqrt(TRADING_DAYS_1Y)
 
 def sortino_ratio(portfolio_returns_daily: pd.Series[np.float64], risk_free_daily: float = 0.0) -> float:
     excess = portfolio_returns_daily - risk_free_daily
@@ -130,8 +123,10 @@ def get_fama_french_factors(date: pd.Series[str], five_factor: bool = True) -> p
         ff = ff.set_index(idx.rename("Date"))
         
         return ff
+    
     except Exception:
-        pass
+        if ff == None:
+            raise TypeError("Could not fetch data from the official Fama-French Library")
 
 def run_ff_regression(portfolio_returns: pd.Series[np.float64], date: pd.Series[str], risk_free_daily: pd.Series[np.float64] | None = None, five_factor: bool = True) -> dict[str, dict[str, np.float64]]:
     # ordering data and aligning ff to portfolio data
@@ -189,7 +184,42 @@ def run_ff_regression(portfolio_returns: pd.Series[np.float64], date: pd.Series[
     
     return results
 
-def format_ff_regression_to_table(regression: dict) -> pd.DataFrame:
+def rolling_sharpe(portfolio_returns_daily: pd.Series[np.float64], window: int = 63, risk_free_daily: float = 0.0) -> pd.Series[np.float64]:
+    excess = portfolio_returns_daily - risk_free_daily
+    return (excess.rolling(window).mean() / excess.rolling(window).std()) * np.sqrt(TRADING_DAYS_1Y)
+
+def rolling_ff5_betas(portfolio_returns: pd.Series[np.float64], date: pd.Series[str], risk_free_daily: pd.Series[np.float64] | None = None, window: int = 63) -> pd.DataFrame:
+    ff = get_fama_french_factors(date, True)
+    
+    port_df = portfolio_returns.to_frame(name='Portfolio')
+    
+    risk_free_daily = pd.Series([0.0] * date.size) if risk_free_daily is None else risk_free_daily
+    port_df = port_df.join(risk_free_daily.rename('RF'), how='left')
+    port_df['Excess'] = port_df['Portfolio'] - port_df['RF']
+    port_df = port_df.set_index(date.rename("Date"))
+    
+    data = port_df[['Excess']].join(ff[ff.columns.tolist()[:-1]], on='Date').dropna()
+    
+    # formatting and regression
+    results = pd.DataFrame(columns = ['Date', 'Alpha (Intercept)', 'Beta Market', 'Beta SMB (Size)', 
+                                      'Beta HML (Value)', 'Beta RMW (Profitability)', 'Beta CMA (Investment)'])
+    
+    lags = int(np.floor([4 * ((data["Excess"].size / 100) ** (2/9))])[0])
+    date_list = data.index.tolist()
+    factors = data[ff.columns.tolist()[:-1]]
+    
+    for i in range(window, len(data)):
+        date = date_list[i]
+        y = data['Excess'][i - window : i]
+        X = factors[i - window : i]
+        X = sm.add_constant(X)
+        
+        model = sm.OLS(y, X).fit(cov_type='HAC', cov_kwds={'maxlags': lags})
+        results.loc[len(results)] = [date] + [f for f in model.params]
+    
+    return results
+
+def format_regression_to_table(regression: dict) -> pd.DataFrame:
     summary = pd.DataFrame()
     summary["Factor"] = [f for f in regression][:-1] # avoid summary
     regression = {f: regression[f] for f in summary["Factor"]}
@@ -215,13 +245,14 @@ def calculate_all(returns: pd.DataFrame, window: int):
         'cagr': cagr(returns["portfolio_return"]),
         'mdd': mdd(returns["portfolio_return"]),
         'rolling_sharpe': rolling_sharpe(returns["portfolio_return"], window).dropna(),
+        'rolling_betas': rolling_ff5_betas(returns["portfolio_return"], returns["date"], window = window),
         'benchmark_data': {'cagr': cagr(returns["SPY"]),
                             'sharpe': sharpe_ratio(returns["SPY"]) * np.sqrt(TRADING_DAYS_1Y),
                             'volatility': returns["SPY"].std() * np.sqrt(TRADING_DAYS_1Y),
                             'mdd': mdd(returns["SPY"])},
-        "regressions": {"ff5": {"table": format_ff_regression_to_table(fama_french_5f_reg), "r_2": fama_french_5f_reg["summary"]["r_squared"]},
-                        "ff3": {"table": format_ff_regression_to_table(fama_french_3f_reg), "r_2": fama_french_3f_reg["summary"]["r_squared"]},
-                        "capm": {"table": format_ff_regression_to_table(capm_regression), "r_2": capm_regression["summary"]["r_squared"]}},
+        'regressions': {"ff5": {"table": format_regression_to_table(fama_french_5f_reg), "r_2": fama_french_5f_reg["summary"]["r_squared"]},
+                        "ff3": {"table": format_regression_to_table(fama_french_3f_reg), "r_2": fama_french_3f_reg["summary"]["r_squared"]},
+                        "capm": {"table": format_regression_to_table(capm_regression), "r_2": capm_regression["summary"]["r_squared"]}},
     }
     
     return dashboard
@@ -232,3 +263,5 @@ if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
+    
+    print(calculate_all(returns, 63)["rolling_betas"])
