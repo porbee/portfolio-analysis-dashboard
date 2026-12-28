@@ -1,17 +1,8 @@
 import numpy as np
-import math as math
 import pandas as pd
 import plotly.graph_objects as go
 
-'''
-LAYOUT = dict(template="plotly_dark", height=500, width=1200, hovermode="x unified", 
-              margin=dict(l=50, r=20, t=44, b=40),
-              font=dict(family="Inter, 'Segoe UI'"),
-              title=dict(text="Growth of 1$", font=dict(size=15, color="#e2e8f0"), x=0.01, xanchor="left"),
-              legend=dict(orientation="h", yanchor="bottom", xanchor="right", y=1.0, x=1.0))
-'''
-
-from summary import growth_index, drawdown_path, rolling_sharpe, run_ff_regression, rolling_ff5_betas
+from calculations import growth_index, drawdown_path, rolling_sharpe, run_ff_regression, rolling_ff5_betas
 
 def layout(title: str) -> dict:
     return dict(template="plotly_dark", height=500, width=1200, hovermode="x unified", 
@@ -90,5 +81,3 @@ if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
-    
-    plot_rolling_ff_loadings(returns)

@@ -110,7 +110,7 @@ def get_fama_french_factors(date: pd.Series[str], five_factor: bool = True) -> p
     end = date.iloc[date.size - 1]
     
     try:
-        import pandas_datareader.data as web  # type: ignore
+        import pandas_datareader.data as web
 
         name = ("F-F_Research_Data_5_Factors_2x3_daily" if five_factor
                 else "F-F_Research_Data_Factors_daily")
@@ -264,4 +264,4 @@ if __name__ == "__main__":
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
     
-    print(calculate_all(returns, 63)["rolling_betas"])
+    calculate_all(returns, 63)
