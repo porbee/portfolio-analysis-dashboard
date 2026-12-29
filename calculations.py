@@ -249,7 +249,7 @@ def calculate_all(returns: pd.DataFrame, window: int):
     fama_french_5f_reg = run_ff_regression(returns["portfolio_return"], returns["date"], five_factor = True)
     fama_french_3f_reg = run_ff_regression(returns["portfolio_return"], returns["date"], five_factor = False)
     
-    dashboard = {
+    return {
         'alpha_annual': capm_regression["Alpha"]["annualized_alpha"],
         'beta': capm_regression["Beta"]["loading"],
         'r_2': capm_regression["summary"]["r_squared"],
@@ -269,8 +269,6 @@ def calculate_all(returns: pd.DataFrame, window: int):
                         "capm": {"table": format_regression_to_table(capm_regression), "r_2": capm_regression["summary"]["r_squared"], "base": capm_regression}},
         'returns': returns
     }
-    
-    return dashboard
 
 if __name__ == "__main__":
     import os
