@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Trading Dashboard — Results{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+{% endblock %}
+
+{% block content %}
+<div class="results-head">
+  <div>
+    <h1 class="results-title">Portfolio Tearsheet</h1>
+    <p class="results-meta">
+      {{ nobs }} daily observations · {{ start_date }} → {{ end_date }}
+    </p>
+  </div>
+</div>
+
+<section class="cards-grid">
+  {% for d in general_data %}
+  <div class="metric-card">
+    <div class="metric-label">{{ d["label"] }}</div>
+    <div class="metric-value
+      {%- if d['positive'] is not none %}{% if d['positive'] %} pos{% else %} neg{% endif %}{% endif %}">
+      {{ d["value"] }}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="charts-grid">
+  <div class="panel panel-wide">{{ graph_html["equity_growth"] | safe }}</div>
+  <div class="panel">{{ graph_html["drawdown_path"] | safe }}</div>
+  <div class="panel">{{ graph_html["rolling_sharpe"] | safe }}</div>
+  <div class="panel panel-wide">{{ graph_html["rolling_ff_loadings"] | safe }}</div>
+  <div class="panel">{{ graph_html["ff5_loadings"] | safe }}</div>
+  <div class="panel benchmark-panel">
+    <h3 class="panel-title">Benchmark</h3>
+    <table class="bench-table">
+      <tr><td>CAGR</td><td>{{ benchmark_data["cagr"] }}</td></tr>
+      <tr><td>Volatility</td><td>{{ benchmark_data["volatility"] }}</td></tr>
+      <tr><td>Sharpe</td><td>{{ benchmark_data["sharpe"] }}</td></tr>
+      <tr><td>Max Drawdown</td><td>{{ benchmark_data["mdd"] }}</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="tables-grid">
+  <div class="panel">
+    <h3 class="panel-title">Fama-French 5-Factor Regression
+      <span class="panel-sub">R² = {{ '%.3f' % factor_regressions["ff5"]["r_2"] }}</span>
+    </h3>
+    
+    <table class="factor-table">
+      <thead>
+        <tr><th>Factor</th><th>Beta</th><th>Annualized</th><th>T-Stat</th><th>P-Value</th></tr>
+      </thead>
+      <tbody>
+        {% for r in factor_regressions["ff5"]["table"] %}
+        <tr class="{{ 'sig' if r['Significant'] else 'insig' }}">
+          <td class="fac-name">{{ r["Factor"] }}</td>
+          <td class="mono">{{ r["Beta"] }}</td>
+          <td class="mono">{{ r["Annualized"] }}</td>
+          <td class="mono">{{ r["T-Stat"] }}</td>
+          <td class="mono">{{ r["P-Value"] }}{% if r["Significant"] %} <span class="dot">●</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h3 class="panel-title">Fama-French 3-Factor &amp; CAPM
+      <span class="panel-sub">R² = {{ '%.3f' % factor_regressions["ff3"]["r_2"] }}</span>
+    </h3>
+    <table class="factor-table">
+      <thead>
+        <tr><th>Factor</th><th>Beta</th><th>Annualized</th><th>T-Stat</th><th>P-Value</th></tr>
+      </thead>
+      <tbody>
+        {% for r in factor_regressions["ff3"]["table"] %}
+        <tr class="{{ 'sig' if r['Significant'] else 'insig' }}">
+          <td class="fac-name">{{ r["Factor"] }}</td>
+          <td class="mono">{{ r["Beta"] }}</td>
+          <td class="mono">{{ r["Annualized"] }}</td>
+          <td class="mono">{{ r["T-Stat"] }}</td>
+          <td class="mono">{{ r["P-Value"] }}{% if r["Significant"] %} <span class="dot">●</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        <tr class="divider-row"><td colspan="5">CAPM (vs SPY)</td></tr>
+        {% for r in factor_regressions["capm"]["table"] %}
+        <tr class="{{ 'sig' if r['Significant'] else 'insig' }}">
+          <td class="fac-name">{{ r["Factor"] }}</td>
+          <td class="mono">{{ r["Beta"] }}</td>
+          <td class="mono">{{ r["Annualized"] }}</td>
+          <td class="mono">{{ r["T-Stat"] }}</td>
+          <td class="mono">{{ r["P-Value"] }}{% if r['Significant'] %} <span class="dot">●</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

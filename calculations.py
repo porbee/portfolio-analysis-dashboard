@@ -219,16 +219,30 @@ def rolling_ff5_betas(portfolio_returns: pd.Series[np.float64], date: pd.Series[
     
     return results
 
-def format_regression_to_table(regression: dict) -> pd.DataFrame:
-    summary = pd.DataFrame()
-    summary["Factor"] = [f for f in regression][:-1] # avoid summary
-    regression = {f: regression[f] for f in summary["Factor"]}
-    
-    summary["Beta"] = ["%+.4f" % (regression[f]["loading"]) for f in regression]
-    summary["Annualized"] = ["%.2f" % (regression[f]["annualized_alpha"] * 100) + "%" if f is summary["Factor"][0] else "-" for f in regression]
-    summary["T-Stat"] = ["%.2f" % (regression[f]["t_stat"]) for f in regression]
-    summary["P-Value"] = ["%.3f" % (regression[f]["p_value"]) for f in regression]
-    return summary
+def format_regression_to_table(regression: dict, pretty_table: bool = False) -> pd.DataFrame:
+    if pretty_table:
+        summary = pd.DataFrame()
+        summary["Factor"] = [f for f in regression][:-1] # avoid summary
+        regression = {f: regression[f] for f in summary["Factor"]}
+        
+        summary["Beta"] = ["%+.4f" % (regression[f]["loading"]) for f in regression]
+        summary["Annualized"] = ["%.2f" % (regression[f]["annualized_alpha"] * 100) + "%" if f is summary["Factor"][0] else "-" for f in regression]
+        summary["T-Stat"] = ["%.2f" % (regression[f]["t_stat"]) for f in regression]
+        summary["P-Value"] = ["%.3f" % (regression[f]["p_value"]) for f in regression]
+        return summary
+    else:
+        rows = []
+        regression = dict(list(regression.items())[:-1])
+        for factor in regression:
+            rows.append({
+                "Factor": factor,
+                "Beta": "%+.4f" % (regression[factor]["loading"]),
+                "Annualized": "%.2f" % (regression[factor]["annualized_alpha"]) if factor == "Alpha (Intercept)" else "-",
+                "T-Stat": "%.2f" % (regression[factor]["t_stat"]),
+                "P-Value": "%.3f" % (regression[factor]["p_value"]),
+                "Significant": regression[factor]["p_value"] < 0.05
+            })
+        return rows
 
 def calculate_all(returns: pd.DataFrame, window: int):
     capm_regression = hac_regression(returns["portfolio_return"], returns["SPY"])
@@ -250,9 +264,10 @@ def calculate_all(returns: pd.DataFrame, window: int):
                             'sharpe': sharpe_ratio(returns["SPY"]) * np.sqrt(TRADING_DAYS_1Y),
                             'volatility': returns["SPY"].std() * np.sqrt(TRADING_DAYS_1Y),
                             'mdd': mdd(returns["SPY"])},
-        'regressions': {"ff5": {"table": format_regression_to_table(fama_french_5f_reg), "r_2": fama_french_5f_reg["summary"]["r_squared"]},
-                        "ff3": {"table": format_regression_to_table(fama_french_3f_reg), "r_2": fama_french_3f_reg["summary"]["r_squared"]},
-                        "capm": {"table": format_regression_to_table(capm_regression), "r_2": capm_regression["summary"]["r_squared"]}},
+        'regressions': {"ff5": {"table": format_regression_to_table(fama_french_5f_reg), "r_2": fama_french_5f_reg["summary"]["r_squared"], "base": fama_french_5f_reg},
+                        "ff3": {"table": format_regression_to_table(fama_french_3f_reg), "r_2": fama_french_3f_reg["summary"]["r_squared"], "base": fama_french_3f_reg},
+                        "capm": {"table": format_regression_to_table(capm_regression), "r_2": capm_regression["summary"]["r_squared"], "base": capm_regression}},
+        'returns': returns
     }
     
     return dashboard
@@ -263,5 +278,3 @@ if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     csv_path = os.path.join(here, "sample_portfolio_returns.csv")
     returns = pd.read_csv(csv_path)
-    
-    calculate_all(returns, 63)
