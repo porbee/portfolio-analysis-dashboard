@@ -65,7 +65,11 @@ def calculate():
         window = DEFAULT_WINDOW
     
     try:
-        returns = pd.read_csv(SAMPLE_PATH)
+        file = request.files.get("file")
+        if file is None or file.filename == "":
+            return render_template(
+                "index.html", error="Please choose a CSV file or click 'Load sample data'."), 400
+        returns = calculations.load_csv(file.read())
         return display_results(returns, window)
     except Exception as exc:
         return render_template("index.html", error=f"Could not analyze that file: {exc}"), 400

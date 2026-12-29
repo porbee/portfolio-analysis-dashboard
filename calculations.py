@@ -1,8 +1,21 @@
+import io
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
 TRADING_DAYS_1Y = 252
+
+def load_csv(src) -> pd.DataFrame:
+    if isinstance(src, bytes):
+        src = io.BytesIO(src)
+    elif isinstance(src, str) and ("\n" in src or "," in src):
+        src = io.StringIO(src)
+    
+    df = pd.read_csv(src)
+    
+    if df.empty:
+        raise ValueError("The uploaded CSV is empty.")
+    return df
 
 # NUMERIC RESULTS
 

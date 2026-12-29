@@ -1,4 +1,3 @@
-// Drag-and-drop + file-picker wiring for the upload landing page.
 (function () {
   const dropzone = document.getElementById("dropzone");
   const input = document.getElementById("file-input");
