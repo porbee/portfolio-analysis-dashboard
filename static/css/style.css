@@ -215,7 +215,7 @@ code { font-family: var(--mono); color: var(--accent); font-size: 0.92em; }
 }
 .factor-table th:first-child { text-align: left; }
 .factor-table td { padding: 9px 10px; text-align: right; }
-.factor-table td.fac-name { text-align: left; color: var(--text); font-weight: 500; cursor: help; }
+.factor-table td.fac-name { text-align: left; color: var(--text); font-weight: 500; }
 .factor-table .mono { font-family: var(--mono); }
 .factor-table tr.insig td { color: var(--muted-2); }
 .factor-table tr.sig td.fac-name { color: var(--accent); }
